@@ -1,21 +1,20 @@
 alias cmd_update_bashrc='source ~/.bashrc'
 
 #---------------------------------------------------------------------------------------------------
-case "$OSTYPE" in  linux-gnu*)
+# $OSTYPE is "linux-gnu" on most distros, so detect the package manager instead.
+if command -v dnf &>/dev/null; then
+	alias cmd_update_linux='sudo dnf upgrade --refresh'
+elif command -v apt-get &>/dev/null; then
 	alias cmd_update_linux='sudo apt-get update && sudo apt-get upgrade'
-	alias cmd_clean_fix='sudo apt-get autoclean && sudo apt-get autoremove && sudo apt-get update --fix-missing && sudo apt-get autoclean && sudo apt-get autoremove'
-    ;;
-esac
-case "$OSTYPE" in  linux-fedora*)
-	alias cmd_update_linux='sudo dnf update'
-    ;;
-esac
+	alias cmd_clean_fix='sudo apt-get update --fix-missing && sudo apt-get autoclean && sudo apt-get autoremove'
+fi
 
 #---------------------------------------------------------------------------------------------------
 
 
 #---------------------------------------------------------------------------------------------------
-alias cmd_show_system_distro='uname -a'
+alias cmd_show_system_distro='cat /etc/os-release'
+alias cmd_show_system_kernel='uname -a'
 alias cmd_show_system_cpu='cat /proc/cpuinfo'
 alias cmd_show_system_ram='free -m'
 #---------------------------------------------------------------------------------------------------
@@ -23,10 +22,9 @@ alias cmd_show_system_ram='free -m'
 
 
 #---------------------------------------------------------------------------------------------------
-alias cmd_count_files="ls -l . | egrep -c '^-'"
+alias cmd_count_files="ls -l . | grep -Ec '^-'"
 alias cmd_count_filetypes="find . -type f | sed -n 's/..*\.//p' | sort | uniq -c"
 alias cmd_count_directory="tree -a . | tail -1"
-alias cmd_groupby_filetypes='find . -type f | sed -n 's/..*\.//p' | sort | uniq -c'
 #---------------------------------------------------------------------------------------------------
 
 
@@ -38,7 +36,6 @@ alias cmd_delete_empty_file="find . -empty -type f -delete"
 
 
 #---------------------------------------------------------------------------------------------------
-alias cmd_update_bashrc='source ~/.bashrc'
 alias cmd_ping='ping -c 10 www.google.com'
 #---------------------------------------------------------------------------------------------------
 
@@ -70,18 +67,18 @@ alias listen_SwissPop128kbps='mplayer http://stream.srg-ssr.ch/m/rsp/mp3_128'
 
 #---------------------------------------------------------------------------------------------------
 
+# Print the lowest PID whose command line matches the pattern.
 function fn_print_process_id() {
-    function_id=`ps -ef | grep $1 | head -n 1 | cut -f5 -d " "`
-    echo $function_id
+    pgrep -f -- "$1" | head -n 1
 }
 
+# Run <name>.py in the background; output goes to <name>.out and <name>.err.
 function fn_run_python3_background() {
-  nohup python3 $1.py 1> "$1.out" 2> "$1.err" &
+  nohup python3 "$1.py" 1> "$1.out" 2> "$1.err" &
 }
 
 function mkcd() {
-  mkdir "$1"
-  cd "$1"
+  mkdir -p -- "$1" && cd -- "$1"
 }
 
 #---------------------------------------------------------------------------------------------------
@@ -106,11 +103,11 @@ alias conda_vulnerability='cd $HOME/workspace/w_vulnerability/ && conda activate
 
 
 #---------------------------------------------------------------------------------------------------
-alias run_jupyter='d_workspace && d_workspace_jupy && jupyter notebook --no-browser --port=8855'
-alias run_jupyter_hohup='d_workspace && d_workspace_jupy && nohup jupyter notebook --no-browser --port=8855 1> "jupyter_notebook.out" 2> "jupyter_notebook.err" &'
+alias run_jupyter='dw_jupyter && jupyter notebook --no-browser --port=8855'
+alias run_jupyter_nohup='dw_jupyter && nohup jupyter notebook --no-browser --port=8855 1> "jupyter_notebook.out" 2> "jupyter_notebook.err" &'
 
-alias run_jupyterLab='d_workspace && d_workspace_jupy && jupyter lab --no-browser --port=8855'
-alias run_jupyterLab_hohup='d_workspace && d_workspace_jupy && nohup jupyter notebook --no-browser --port=8855 1> "jupyter_notebook.out" 2> "jupyter_notebook.err" &'
+alias run_jupyterLab='dw_jupyter && jupyter lab --no-browser --port=8855'
+alias run_jupyterLab_nohup='dw_jupyter && nohup jupyter lab --no-browser --port=8855 1> "jupyter_lab.out" 2> "jupyter_lab.err" &'
 
 alias run_list_running_server='jupyter notebook list'
 #---------------------------------------------------------------------------------------------------
@@ -124,36 +121,29 @@ alias cmd_list_number_of_files='find . -type f | cut -d/ -f2 | sort | uniq -c | 
 
 #---------------------------------------------------------------------------------------------------
 alias cmd_show_cpu="lscpu | grep -E '^Thread|^Core|^Socket|^CPU\('"
-alias cmd_show_cpu_model='grep -m 1 'model name' /proc/cpuinfo'
+alias cmd_show_cpu_model="grep -m 1 'model name' /proc/cpuinfo"
 #---------------------------------------------------------------------------------------------------
 
 
 #---------------------------------------------------------------------------------------------------
-# Check available power states
-available_states=$(cat /sys/power/state)
-
-# Create aliases if power states are available
-if [[ $available_states == *"freeze"* ]]; then
-  alias cmd_power_suspend='sudo systemctl suspend'
+# Create power aliases only for the states the kernel supports (the file is missing on WSL/containers)
+if [[ -r /sys/power/state ]]; then
+  available_states=$(</sys/power/state)
+  case "$available_states" in
+    *freeze*|*standby*|*mem*) alias cmd_power_suspend='sudo systemctl suspend' ;;
+  esac
+  case "$available_states" in
+    *disk*) alias cmd_power_hibernate='sudo systemctl hibernate' ;;
+  esac
+  unset available_states
 fi
-
-if [[ $available_states == *"standby"* ]]; then
-  alias cmd_power_suspend='sudo systemctl suspend'
-fi
-
-if [[ $available_states == *"mem"* ]]; then
-  alias cmd_power_suspend='sudo systemctl suspend'
-fi
-
-if [[ $available_states == *"disk"* ]]; then
-  alias cmd_power_hibernate='sudo systemctl hibernate'
 #---------------------------------------------------------------------------------------------------
 
 
 #---------------------------------------------------------------------------------------------------
 alias cmd_show_ip_local='ip addr show'
 alias cmd_show_ip_geoloc='curl ipinfo.io'
-alias cmd_show_ipv4_global="echo 'Your Ip: `curl -o- -s https://api.ipify.org/`'"
+alias cmd_show_ipv4_global='echo "Your IP: $(curl -s https://api.ipify.org/)"'
 function cmd_show_ipv6_global() {
     printf '──────────── My IP Addresses: ────────────\n'
     printf 'IPv4: '
@@ -168,10 +158,15 @@ function cmd_show_ipv6_global() {
 
 #---------------------------------------------------------------------------------------------------
 function print_directory_size() {
-    sudo du -sh $1
+    sudo du -sh -- "${1:-.}"
 }
 
+# Without arguments: readable, sorted, coloured (red from 90%). With arguments: the normal df.
 function df() {
+    if (( $# > 0 )); then
+        command df "$@"
+        return
+    fi
     command df -h 2>/dev/null |
     {
         read -r header
@@ -179,8 +174,9 @@ function df() {
         grep -vE '^/dev/loop|^efivarfs' | sort -k6,6
     } |
     sed -E '
-        s/(100%|9[0-9]%)/\x1b[31m&\x1b[0m/g
-        s/([[00-8]?[0-9]%)/\x1b2m&\x1b[0m/g
+        s/(100|9[0-9])%/\x1b[31m&\x1b[0m/
+        t
+        s/[0-9]{1,2}%/\x1b[32m&\x1b[0m/
     '
 }
 #---------------------------------------------------------------------------------------------------
